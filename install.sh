@@ -1,14 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-platform=claude-code
-if [[ $# -gt 0 ]]; then
-  case "$1" in
-    --platform=*) platform="${1#--platform=}" ; shift ;;
-    --platform) platform="${2:?请传入平台名称}" ; shift 2 ;;
-    *) echo "用法: bash install.sh [--platform claude-code|codex|cursor]" >&2; exit 2 ;;
-  esac
-fi
+usage='请用 --platform 指定平台，可选 claude-code、codex、cursor。示例：bash -s -- --platform codex'
+case "${1:-}" in
+  --platform=*) platform="${1#--platform=}" ; shift ;;
+  --platform) [[ $# -ge 2 ]] || { echo "$usage" >&2; exit 2; }; platform="$2"; shift 2 ;;
+  *) echo "$usage" >&2; exit 2 ;;
+esac
 [[ $# == 0 ]] || { echo "参数过多" >&2; exit 2; }
 case "$platform" in
   claude-code) root="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills"; prompt='/xhs-job-finder' ;;

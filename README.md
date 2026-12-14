@@ -4,13 +4,13 @@
 
 ## 第一步 · 安装
 
-Claude Code 用户在 macOS、Linux、WSL 或 Windows 的 Git Bash 里复制这一行。安装器需要 Git，可以重复运行来更新。
+在 macOS、Linux、WSL 或 Windows 的 Git Bash 里，通过 `--platform` 指定自己使用的 Agent。可选值为 `claude-code`、`codex`、`cursor`。安装器需要 Git，重复运行同一命令即可更新对应平台。
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/phi1220/xhs-job-finder/main/install.sh" | bash
+curl -fsSL "https://raw.githubusercontent.com/phi1220/xhs-job-finder/main/install.sh" | bash -s -- --platform claude-code
 ```
 
-Codex 用户使用下面这条。Cursor 用户把 `codex` 换成 `cursor`。
+例如，安装到 Codex 时，只改最后的平台名。
 
 ```bash
 curl -fsSL "https://raw.githubusercontent.com/phi1220/xhs-job-finder/main/install.sh" | bash -s -- --platform codex
