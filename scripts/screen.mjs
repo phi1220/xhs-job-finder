@@ -1,4 +1,4 @@
-import { noteId, scoreNote } from "./score.mjs";
+import { authorReplies, noteId, scoreNote } from "./score.mjs";
 export { noteId };
 
 const DAY = 86_400_000;
@@ -45,9 +45,13 @@ export function screen(note, city, role, now = Date.now(), days = 7) {
   const title = String(note.title || "");
   const e = note.evidence || {};
   const images = Array.isArray(e.images) ? e.images.filter(i => Number.isInteger(i?.page) && i.page > 0 && typeof i.text === "string" && i.text.trim()) : [];
-  const replies = Array.isArray(e.author_replies) ? e.author_replies.filter(r => typeof r?.id === "string" && r.id.trim() && typeof r.text === "string" && r.text.trim()) : [];
+  const replies = authorReplies(e.author_replies);
   const imageEvidence = images.map(i => "图 " + i.page + "：" + i.text).join("\n");
-  const replyEvidence = replies.map(r => "帖主回复 " + r.id + "：" + r.text).join("\n");
+  const kinds = {direct:"正面回答", dm_only:"仅引导私聊", unclear:"未能确认是否答到问题"};
+  const replyEvidence = replies.map(r => {
+    const answer = "帖主回复 " + r.id + "：" + r.text;
+    return r.question ? "问：" + r.question + "\n" + answer + "（" + kinds[r.kind] + "）" : answer;
+  }).join("\n");
   const imageStatus = ({read:"已读全部配图", none:"无配图", partial:"仅部分可读", unavailable:"无法读取"})[e.image_status] || "未核实";
   const replyStatus = e.comments_checked === true
     ? (replies.length ? "已查看公开回复" : "已查看，未见可确认的帖主回复")
@@ -55,10 +59,10 @@ export function screen(note, city, role, now = Date.now(), days = 7) {
   const body = [note.text, ...images.map(i=>i.text), ...replies.map(r=>r.text)].filter(Boolean).join("\n");
   const full = (title + "\n" + body).normalize("NFKC");
   const fragments = full.split(/[。！？!\n；;]+/).map(x => x.trim()).filter(Boolean);
-  const ranking = scoreNote({...note,text:body});
+  const ranking = scoreNote(note, replies, full);
   const pitches = pitchSignals(title, body);
   if (pitches.length) {
-    ranking.score -= 0.5;
+    ranking.score = (Math.round(ranking.score * 100) - 50) / 100;
     ranking.scoreDetails = [ranking.scoreDetails, "-0.5 常见推广话术（整篇一次）：" + pitches.join(" / ")].filter(Boolean).join("\n");
   }
   const result = (status, reason, quote = "") => ({
