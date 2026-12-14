@@ -43,7 +43,7 @@ async function fromAPI(city, role) {
   return [...notes.values()];
 }
 
-const csvHeaders = ["筛选","本次新增","标题","城市条件","岗位条件","公司或团队（原文）","首发日期","理由","原帖证据","原帖链接","招聘证据净分","加减分依据","未知项"];
+const csvHeaders = ["筛选","本次新增","标题","城市条件","岗位条件","公司或团队（原文）","首发日期","理由","原帖证据","原帖链接","招聘证据净分","加减分依据","未知项","常见推广话术（原文）"];
 function csvCell(v) {
   if (typeof v === "number" && Number.isFinite(v)) return String(v);
   let text = String(v ?? "");
@@ -51,7 +51,7 @@ function csvCell(v) {
   return '"' + text.replaceAll('"','""') + '"';
 }
 function csv(rows, city, role) {
-  const table = [csvHeaders,...rows.map(n=>[n.status,n.fresh,n.title,city,role,n.team,n.published_at,n.reason,n.quote,n.share_url,n.score,n.scoreDetails,n.unknown])];
+  const table = [csvHeaders,...rows.map(n=>[n.status,n.fresh,n.title,city,role,n.team,n.published_at,n.reason,n.quote,n.share_url,n.score,n.scoreDetails,n.unknown,n.pitchEvidence])];
   return "\uFEFF" + table.map(row=>row.map(csvCell).join(",")).join("\r\n") + "\r\n";
 }
 async function exists(file) {

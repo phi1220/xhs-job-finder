@@ -13,6 +13,26 @@ const denial = new RegExp("(?:不(?:会|用|需要)?|无(?:需)?|免(?:收)?|严
 const soft = /保offer|包offer|保录取|保入职|零门槛高薪|日赚千元|先垫付|先转账|加群领.{0,5}(?:资源|岗位)|扫码进群.{0,5}领|购买课程|名额费|内推群|保就业|付费咨询/i;
 const payToWork = /(?:买课|购课|报课|交钱|付钱|转账).{0,10}(?:才|安排|获得|保证|锁定|保留|拿到).{0,8}(?:面试|名额|入职|内推|岗位|offer)|(?:名额|内推码|上岗证)(?:费|售价|价格).{0,3}\d/i;
 const editorial = /面试复盘|面经分享|我的面经|实习避雷|招聘骗局曝光|求职避坑/;
+const pitchPatterns = [
+  ["组内人员离开", /组(?:里|内)(?:刚刚|刚|最近)?走了\s*(?:两|二|[2２]|几)(?:个|位)(?:小朋友)/g],
+  ["反复催促", /急(?:[！!、，,\s]*急){2,}/g],
+  ["强调缺人", /组(?:里|内)(?:非常|特别|真的很|很)缺人|真的很缺(?:人(?:手)?|实习生|同学|小伙伴|(?=[\s，,。.!！?？；;…～~]|$))/g],
+  ["笼统降低门槛", /(?:^|(?<=[\s，,。.!！?？；;：:]))(?:岗位|应聘|入职)?要求不高/g],
+];
+
+function pitchSignals(title, body) {
+  const text = title + "\n" + body;
+  const hits = [];
+  for (const [label, pattern] of pitchPatterns) {
+    const quotes = new Set();
+    for (const hit of text.matchAll(pattern)) {
+      const before = text.slice(Math.max(0, hit.index - 8), hit.index);
+      if (!/(?:并非|不是(?:说)?|别说|不要说)[“「"'\s]*$/.test(before)) quotes.add(hit[0]);
+    }
+    if (quotes.size) hits.push(label + "：" + [...quotes].join("、"));
+  }
+  return hits;
+}
 
 export function timeOf(value) {
   if (value == null) return NaN;
@@ -31,7 +51,10 @@ export function screen(note, city, role, now = Date.now(), days = 7) {
   const full = (title + "\n" + body).normalize("NFKC");
   const fragments = full.split(/[。！？!\n；;]+/).map(x => x.trim()).filter(Boolean);
   const ranking = scoreNote(note);
-  const result = (status, reason, quote = "") => ({...ranking, status, reason, quote:quote.slice(0,240)});
+  const pitches = pitchSignals(title, body);
+  const result = (status, reason, quote = "") => ({
+    ...ranking, status, reason, quote:quote.slice(0,240), pitchEvidence:pitches.join("\n")
+  });
   for (const line of fragments) {
     const affirmative = line.replace(denial, "");
     if (fees.test(affirmative) || payToWork.test(affirmative)) return result("排除", "涉及求职收费或垫资", line);
@@ -63,5 +86,6 @@ export function screen(note, city, role, now = Date.now(), days = 7) {
   const proof = fragments.find(x => hiring.test(x));
   if (!proof || !specifics.test(full)) return result("待核实", "缺少招聘意图或岗位细节", proof);
   if (ranking.score < 0) return result("待核实", "招聘证据净分为负，需复核", proof);
+  if (pitches.length >= 2) return result("待核实", "同时出现多类常见招聘推广话术", proof);
   return result("候选", "原文含招聘意图及岗位细节", proof);
 }

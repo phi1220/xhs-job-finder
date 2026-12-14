@@ -43,6 +43,24 @@ const observed = {
   team_business_quote:"商业化组做搜索广告的归因分析",author_ip:"上海市",base_city:"上海",base_quote:"工作地点：上海"
 };
 const classify = (n,e) => screen({...n,evidence:e},"上海","产品实习",now);
+test("单项话术记录原文，同类重复不扣分",()=>{
+  for (const phrase of ["组里走了两个小朋友","组里走了几个小朋友","急！急！急","要求不高","组里非常缺人，真的很缺"]) {
+    const r=classify({...base,text:base.text+phrase},{});
+    assert.equal(r.status,"候选");
+    assert.equal(r.score,0);
+    assert.equal(r.pitchEvidence.split("\n").length,1);
+    assert.ok(r.pitchEvidence.includes(phrase.split("，")[0]));
+  }
+});
+test("两类话术转入复核，区分普通急招和具体工作要求",()=>{
+  const n={...detailed,title:detailed.title+" 急急急",text:"要求不高。"+detailed.text};
+  const r=classify(n,observed);
+  assert.equal(r.status,"待核实");
+  assert.equal(r.score,5.5);
+  assert.match(r.pitchEvidence,/要求不高/);
+  assert.equal(classify({...n,text:n.text+"入职先交押金。"},observed).status,"排除");
+  assert.equal(classify({...base,text:base.text+"急招。系统对延迟要求不高。真的很缺数据。"},{}).pitchEvidence,"");
+});
 test("可核对的全部正向证据合计 5.5，两类邮箱只取一项",()=>{
   const r=classify(detailed,observed);
   assert.equal(r.score,5.5);
