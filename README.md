@@ -1,0 +1,70 @@
+# 小红书招聘帖助手
+
+在 Claude Code、Codex 或 Cursor 里说「帮我找小红书招聘帖」。助手会问你想找的城市和岗位，默认搜近 7 天的笔记，给出招聘原句、发布日期和原帖链接。
+
+## 第一步 · 安装
+
+Claude Code 用户在 macOS、Linux、WSL 或 Windows 的 Git Bash 里复制这一行。安装器需要 Git，可以重复运行来更新。
+
+```bash
+curl -fsSL "https://raw.githubusercontent.com/phi1220/xhs-job-finder/main/install.sh" | bash
+```
+
+Codex 用户使用下面这条。Cursor 用户把 `codex` 换成 `cursor`。
+
+```bash
+curl -fsSL "https://raw.githubusercontent.com/phi1220/xhs-job-finder/main/install.sh" | bash -s -- --platform codex
+```
+
+Windows 原生 PowerShell 也可以直接安装到 Claude Code 的默认个人技能目录。
+
+```powershell
+git clone --depth 1 https://github.com/phi1220/xhs-job-finder.git "$HOME/.claude/skills/xhs-job-finder"
+```
+
+也可以把这句话和仓库地址发给自己的 Agent：
+
+> 帮我安装 https://github.com/phi1220/xhs-job-finder 里的招聘帖 Skill，装到当前 Agent 的个人技能目录，然后问我想找哪个城市、什么岗位。
+
+根目录的 `SKILL.md` 和 `scripts/` 需要一起安装。Agent 需要联网搜索工具；Node.js 18.17+ 用于 CSV 导出和跨次去重。
+
+## 第二步 · 开始找岗位
+
+重新打开一个 Agent 会话，说「帮我找小红书招聘帖」。下面是示例对话。
+
+> **你**　帮我找小红书招聘帖。
+>
+> **助手**　你想找哪个城市、什么岗位？比如上海的产品实习。
+>
+> **你**　上海，产品实习。
+>
+> **助手会做的事**　检索近 7 天原帖，筛掉求职自荐、已招满和要求应聘者付费的帖子，列出候选和待核实原因。
+
+在 Claude Code 中也可以输入 `/xhs-job-finder 上海 产品实习`。换条件时直接说「换杭州，找后端开发」，再次搜索可以加「只看新增」。
+
+## 结果怎么看
+
+| 分组 | 示例 | 去向 |
+| --- | --- | --- |
+| 候选 | 原帖写明「上海广告产品组招实习生，每周到岗四天」，有可核对的发布日期 | 岗位.csv |
+| 排除 | 「入职先交押金」「付费内推」「买课才安排面试」 | 筛选记录.csv，附原因 |
+| 待核实 | 只能读到摘要、只有海报、承诺保录、原帖日期不明 | 筛选记录.csv，附缺失的证据 |
+
+候选表示帖子提供了招聘线索。发布者身份、岗位是否仍开放，仍需通过发布方或公司渠道核实。默认使用 Agent 自带的公开网页搜索，无需小红书账号或额外的数据服务密钥。搜索引擎收录有限，某些城市或岗位可能返回零条。无需登录的检索与点击原帖后平台要求登录，是两件事。
+
+## 可选数据源与脚本
+
+有 StarBridge 账户且希望使用笔记搜索 API 时，在本机设置 `STARBRIDGE_API_KEY`，再从项目目录运行下面的命令。不传城市和岗位会进入交互问答。每次最多取一页 20 条搜索结果，并读取前 5 篇详情，服务商可能按请求计费。详情不可用或未读取时按摘要处理。[服务商接口说明](https://star.xhyqcc.com/api-docs)
+
+```bash
+node scripts/find.mjs --api --city 上海 --role 产品实习
+```
+
+处理 Agent 已经找到的笔记，可以传 JSON 数组。每条使用 `title`、`text`、`share_url`、`published_at`、`full_text` 和可选的 `team`。首发时间支持 ISO 日期、时间戳秒或毫秒。已阅读完整正文时将 `full_text` 设为布尔值 true。输入 [] 会导出空表。
+
+```bash
+node scripts/find.mjs --input notes.json --city 上海 --role 产品实习 --days 7
+node --test tests/screen.test.mjs
+```
+
+每次导出到当前目录的 `xhs-results/` 下的独立子目录。按城市和岗位记录已入选的笔记 ID，默认位于 `~/.xhs-job-finder/seen/`；`--state` 可指定历史目录，`--new` 只导出新增候选，`--out` 指定导出目录。运行产生的笔记、历史和密钥留在使用者本机。
