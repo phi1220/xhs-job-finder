@@ -8,7 +8,7 @@ import { noteId, screen, timeOf } from "./screen.mjs";
 
 async function fromAPI(city, role) {
   const key = process.env.STARBRIDGE_API_KEY;
-  if (!key) throw new Error("可选 API 模式需要在本机设置 STARBRIDGE_API_KEY。默认 Skill 使用 Agent 的联网搜索。");
+  if (!key) throw new Error("可选 API 模式需要在本机设置 STARBRIDGE_API_KEY。默认 Skill 使用小红书站内搜索。");
   const call = async (endpoint, params) => {
     const url = new URL("https://star.xhyqcc.com/v1/trends/xiaohongshu/" + endpoint);
     url.search = new URLSearchParams(params);
