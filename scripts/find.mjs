@@ -43,7 +43,7 @@ async function fromAPI(city, role) {
   return [...notes.values()];
 }
 
-const csvHeaders = ["筛选","本次新增","标题","城市条件","岗位条件","公司或团队（原文）","首发日期","理由","原帖证据","原帖链接","招聘证据净分","加减分依据","未知项","常见推广话术（原文）"];
+const csvHeaders = ["筛选","本次新增","标题","城市条件","岗位条件","公司或团队（原文）","首发日期","理由","原帖证据","原帖链接","招聘证据净分","加减分依据","未知项","常见推广话术（原文）","配图核对","图片原文","评论核对","帖主回复原文"];
 function csvCell(v) {
   if (typeof v === "number" && Number.isFinite(v)) return String(v);
   let text = String(v ?? "");
@@ -51,7 +51,7 @@ function csvCell(v) {
   return '"' + text.replaceAll('"','""') + '"';
 }
 function csv(rows, city, role) {
-  const table = [csvHeaders,...rows.map(n=>[n.status,n.fresh,n.title,city,role,n.team,n.published_at,n.reason,n.quote,n.share_url,n.score,n.scoreDetails,n.unknown,n.pitchEvidence])];
+  const table = [csvHeaders,...rows.map(n=>[n.status,n.fresh,n.title,city,role,n.team,n.published_at,n.reason,n.quote,n.share_url,n.score,n.scoreDetails,n.unknown,n.pitchEvidence,n.imageStatus,n.imageEvidence,n.replyStatus,n.replyEvidence])];
   return "\uFEFF" + table.map(row=>row.map(csvCell).join(",")).join("\r\n") + "\r\n";
 }
 async function exists(file) {
@@ -59,14 +59,15 @@ async function exists(file) {
 }
 async function main() {
   const {values:a}=parseArgs({options:{
-    city:{type:"string"},role:{type:"string"},input:{type:"string"},api:{type:"boolean"},
+    city:{type:"string"},role:{type:"string"},input:{type:"string"},collect:{type:"string"},api:{type:"boolean"},
     out:{type:"string",default:"xhs-results"},state:{type:"string"},days:{type:"string",default:"7"},new:{type:"boolean"},help:{type:"boolean"}
   }});
   if(a.help) {
-    console.log("node scripts/find.mjs --city 上海 --role 产品实习 (--input 笔记.json | --api) [--days 7] [--new] [--out 输出目录] [--state 历史目录]");
+    console.log("node scripts/find.mjs --city 上海 --role 产品实习 (--input 笔记.json | --api) [--days 7] [--new] [--collect 待核对.json，用于 API] [--out 输出目录] [--state 历史目录]");
     return;
   }
   if(Boolean(a.input) === Boolean(a.api)) throw new Error("请选择 --input 文件 或 --api。直接在 Agent 中使用时，说「帮我找小红书招聘帖」即可。");
+  if (a.collect && !a.api) throw new Error("--collect 仅用于导出 API 检索素材。");
   const days = Number(a.days);
   if (!Number.isSafeInteger(days) || days < 1 || (a.api && days !== 7)) throw new Error("天数需为正整数；API 模式支持 7 天。");
   let city=a.city?.trim(), role=a.role?.trim();
@@ -80,6 +81,11 @@ async function main() {
   }
   const items = a.api ? await fromAPI(city,role) : JSON.parse(await readFile(a.input,"utf8").then(s=>s.replace(/^\uFEFF/,"")));
   if (!Array.isArray(items)) throw new Error("输入应为笔记对象的 JSON 数组。");
+  if (a.collect) {
+    await writeFile(a.collect,JSON.stringify(items,null,2),{flag:"wx"});
+    console.log("待核对的笔记和原帖链接已写入 " + resolve(a.collect));
+    return;
+  }
   const notes=new Map();
   let invalid=0;
   for (const item of items) {

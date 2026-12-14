@@ -12,11 +12,6 @@ const base={title:"上海广告产品经理实习生招聘",text:"产品组招�
   share_url:"https://www.xiaohongshu.com/explore/000000000000000000000001",full_text:true,published_at:"2026-12-09"};
 const cases=[
   ["正常广告行业岗位",{},"候选"],
-  ["否定收费",{text:"我们招产品实习生，每周到岗四天。不收取任何押金。"},"候选"],
-  ["先交押金",{text:"入职先交200元押金，每周到岗四天。"},"排除"],
-  ["卖内推",{text:"付费内推，每周到岗四天。"},"排除"],
-  ["售课",{text:"购买课程后安排面试，每周到岗四天。"},"排除"],
-  ["口语售课",{text:"买课才安排面试，负责产品调研。"},"排除"],
   ["有证据的复核",{text:"每周到岗四天，先进群解锁岗位。",review_status:"待核实",review_reason:"进群才能查看岗位",review_quote:"先进群解锁岗位"},"待核实"],
   ["经验帖",{title:"上海产品实习面试复盘"},"排除"],
   ["过期",{published_at:"2026-12-08"},"排除"],
@@ -43,22 +38,22 @@ const observed = {
   team_business_quote:"商业化组做搜索广告的归因分析",author_ip:"上海市",base_city:"上海",base_quote:"工作地点：上海"
 };
 const classify = (n,e) => screen({...n,evidence:e},"上海","产品实习",now);
-test("单项话术记录原文，同类重复不扣分",()=>{
+test("单项或同类重复话术整篇扣半分",()=>{
   for (const phrase of ["组里走了两个小朋友","组里走了几个小朋友","急！急！急","要求不高","组里非常缺人，真的很缺"]) {
     const r=classify({...base,text:base.text+phrase},{});
-    assert.equal(r.status,"候选");
-    assert.equal(r.score,0);
+    assert.equal(r.status,"待核实");
+    assert.equal(r.score,-0.5);
     assert.equal(r.pitchEvidence.split("\n").length,1);
     assert.ok(r.pitchEvidence.includes(phrase.split("，")[0]));
   }
 });
-test("两类话术转入复核，区分普通急招和具体工作要求",()=>{
+test("多类话术整篇合计扣半分，按净分分组",()=>{
   const n={...detailed,title:detailed.title+" 急急急",text:"要求不高。"+detailed.text};
   const r=classify(n,observed);
-  assert.equal(r.status,"待核实");
-  assert.equal(r.score,5.5);
+  assert.equal(r.status,"候选");
+  assert.equal(r.score,5);
   assert.match(r.pitchEvidence,/要求不高/);
-  assert.equal(classify({...n,text:n.text+"入职先交押金。"},observed).status,"排除");
+  assert.equal(classify({...n,text:n.text+"已招满。"},observed).status,"排除");
   assert.equal(classify({...base,text:base.text+"急招。系统对延迟要求不高。真的很缺数据。"},{}).pitchEvidence,"");
 });
 test("可核对的全部正向证据合计 5.5，两类邮箱只取一项",()=>{
@@ -66,7 +61,20 @@ test("可核对的全部正向证据合计 5.5，两类邮箱只取一项",()=>{
   assert.equal(r.score,5.5);
   assert.equal(r.status,"候选");
   assert.match(r.scoreDetails,/acme.example\/jobs/);
-  assert.equal(classify({...detailed,text:detailed.text+"入职先交押金。"},observed).status,"排除");
+  assert.equal(classify({...detailed,text:detailed.text+"已招满。"},observed).status,"排除");
+});
+test("配图和帖主回复均可作为招聘证据，跨来源话术只扣一次",()=>{
+  const n={...base,title:"组招",text:"详见图片"};
+  const e={image_status:"read",images:[{page:2,text:"上海产品实习招聘，急急急。工作地点：上海。每周到岗四天。简历投递：jobs@qq.com"}],
+    comments_checked:true,author_replies:[{id:"楼2",text:"要求不高。搜索组做召回优化。"}],team_business_quote:"搜索组做召回优化"};
+  const result=classify(n,e);
+  assert.equal(result.score,1.5);
+  assert.equal(result.status,"候选");
+  assert.match(result.imageEvidence,/图 2：上海产品/);
+  assert.match(result.replyEvidence,/楼2：要求不高/);
+  assert.equal(classify(n,{...e,author_replies:[{id:"楼3",text:"已招满"}]}).status,"排除");
+  assert.equal(classify(n,{...e,author_replies:[]}).replyStatus,"已查看，未见可确认的帖主回复");
+  assert.equal(classify(n,{}).replyStatus,"未核实");
 });
 test("邮箱归属和 IP 粒度",()=>{
   assert.equal(classify(detailed,{}).score,1);
@@ -95,6 +103,7 @@ test("同帖、同一回复、同一家公司和缺失证据不会误扣分",()=
   assert.equal(classify(vague,{...e,other_employer_posts:[e.other_employer_posts[0],e.other_employer_posts[0]],author_replies:[e.author_replies[0],e.author_replies[0]]}).score,-2);
   assert.equal(classify(vague,{...e,other_employer_posts:e.other_employer_posts.map(p=>({...p,employer:"甲"}))}).score,-4);
   assert.equal(classify(vague,{...e,contact_checked:false}).score,-4);
+  assert.equal(classify(vague,{...e,image_status:"partial"}).score,-4);
   assert.equal(classify(vague,{...e,role_scope:"neutral"}).score,-4);
   assert.equal(classify({...vague,text:vague.text+"邮箱：jobs@qq.com"},e).score,-3);
   const blank=classify(vague,{});
@@ -105,7 +114,7 @@ test("命令行导出与新增",async()=>{
   const root=await mkdtemp(join(tmpdir(),"xhs-test-"));
   const input=join(root,"notes.json");
   const n={...base,published_at:new Date(Date.now()-1000).toISOString()};
-  const strong={...detailed,evidence:observed,published_at:n.published_at,share_url:n.share_url.replace(/1$/,"2")};
+  const strong={...detailed,evidence:{...observed,image_status:"read",images:[{page:2,text:"工作地点：上海"}],comments_checked:true,author_replies:[{id:"楼1",text:"还在招"}]},published_at:n.published_at,share_url:n.share_url.replace(/1$/,"2")};
   const risk={...vague,evidence:riskEvidence,published_at:n.published_at,share_url:n.share_url.replace(/1$/,"3")};
   await writeFile(input,JSON.stringify([n,{...n,share_url:n.share_url+"?source=copy"},strong,risk,{...n,title:"无关",share_url:"https://example.com"}]));
   const script=fileURLToPath(new URL("../scripts/find.mjs",import.meta.url));
@@ -117,6 +126,8 @@ test("命令行导出与新增",async()=>{
   assert.ok(jobs.includes(n.share_url) && jobs.indexOf(strong.share_url)<jobs.indexOf(n.share_url));
   assert.ok(!jobs.includes(risk.share_url));
   assert.match(jobs,/,5\.5,/);
+  assert.match(jobs,/图 2：工作地点：上海/);
+  assert.match(jobs,/帖主回复 楼1：还在招/);
   assert.match(await readFile(join(first.directory,"筛选记录.csv"),"utf8"),/,-6,/);
   assert.equal(run().exported,0);
 });

@@ -57,9 +57,10 @@ export function scoreNote(note) {
 
   const dm = new Map(replies.filter(r=>/私聊|私信|私我|私发|私戳|戳我|私一下/.test(r.text) &&
     !/(?:不|勿|别|无需|不用|不要)(?:用|要|必)?私/.test(r.text)).map(r=>[r.id,r.text]));
-  if (!emails.length && note.full_text === true && e.contact_checked === true && e.comments_checked === true && dm.size >= 2)
+  const contactChecked = e.contact_checked === true && !["partial","unavailable"].includes(e.image_status);
+  if (!emails.length && note.full_text === true && contactChecked && e.comments_checked === true && dm.size >= 2)
     add(-2, "未写邮箱且作者反复让私聊", [...dm].map(([id,t])=>id+" "+t).join(" / "));
-  else if (!emails.length && (e.comments_checked !== true || e.contact_checked !== true)) unknown.push("无邮箱且反复私聊");
+  else if (!emails.length && (e.comments_checked !== true || !contactChecked)) unknown.push("无邮箱且反复私聊");
 
   const roles = [...new Set(list(e.roles).map(norm).filter(r=>r && original.includes(r)))];
   const scope = quoted(e.role_quote);
