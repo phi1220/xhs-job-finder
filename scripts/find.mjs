@@ -43,14 +43,15 @@ async function fromAPI(city, role) {
   return [...notes.values()];
 }
 
-const csvHeaders = ["筛选","本次新增","标题","城市条件","岗位条件","公司或团队（原文）","首发日期","理由","原帖证据","原帖链接"];
+const csvHeaders = ["筛选","本次新增","标题","城市条件","岗位条件","公司或团队（原文）","首发日期","理由","原帖证据","原帖链接","招聘证据净分","加减分依据","未知项"];
 function csvCell(v) {
+  if (typeof v === "number" && Number.isFinite(v)) return String(v);
   let text = String(v ?? "");
   if (/^[\s]*[=+\-@]/.test(text) || /^[\t\r\n]/.test(text)) text = "'" + text;
   return '"' + text.replaceAll('"','""') + '"';
 }
 function csv(rows, city, role) {
-  const table = [csvHeaders,...rows.map(n=>[n.status,n.fresh,n.title,city,role,n.team,n.published_at,n.reason,n.quote,n.share_url])];
+  const table = [csvHeaders,...rows.map(n=>[n.status,n.fresh,n.title,city,role,n.team,n.published_at,n.reason,n.quote,n.share_url,n.score,n.scoreDetails,n.unknown])];
   return "\uFEFF" + table.map(row=>row.map(csvCell).join(",")).join("\r\n") + "\r\n";
 }
 async function exists(file) {
@@ -98,7 +99,7 @@ async function main() {
     const fresh=decision.status==="候选" ? await exists(join(seen,id)) ? "否":"是" : "";
     rows.push({...n,...decision,id,fresh});
   }
-  rows.sort((a,b)=>(timeOf(b.published_at)||0)-(timeOf(a.published_at)||0));
+  rows.sort((a,b)=>b.score-a.score || (timeOf(b.published_at)||0)-(timeOf(a.published_at)||0));
   const selected=rows.filter(n=>n.status==="候选" && (!a.new || n.fresh==="是"));
   await mkdir(a.out,{recursive:true});
   const dir=await mkdtemp(join(resolve(a.out),new Date().toISOString().replace(/[:.]/g,"-")+"-"));

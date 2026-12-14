@@ -36,16 +36,69 @@ test("时间与来源",()=>{
   assert.equal(noteId("https://job.xiaohongshu.com/campus/position/123"),"");
   assert.equal(noteId(base.share_url+"?ref=share"),noteId(base.share_url));
 });
+const detailed = {...base,text:"上海广告产品经理实习生负责需求调研。商业化组做搜索广告的归因分析。工作地点：上海。简历投递：jobs@acme.example 或 jobs@qq.com。"};
+const observed = {
+  company_mail_domain:"acme.example",company_domain_source:"https://acme.example/jobs",
+  roles:["广告产品经理实习生"],role_scope:"focused",role_quote:"上海广告产品经理实习生负责需求调研",
+  team_business_quote:"商业化组做搜索广告的归因分析",author_ip:"上海市",base_city:"上海",base_quote:"工作地点：上海"
+};
+const classify = (n,e) => screen({...n,evidence:e},"上海","产品实习",now);
+test("可核对的全部正向证据合计 5.5，两类邮箱只取一项",()=>{
+  const r=classify(detailed,observed);
+  assert.equal(r.score,5.5);
+  assert.equal(r.status,"候选");
+  assert.match(r.scoreDetails,/acme.example\/jobs/);
+  assert.equal(classify({...detailed,text:detailed.text+"入职先交押金。"},observed).status,"排除");
+});
+test("邮箱归属和 IP 粒度",()=>{
+  assert.equal(classify(detailed,{}).score,1);
+  assert.equal(classify({...detailed,text:"简历投递 jobs@acme.example"},{}).score,0);
+  const r=classify(detailed,{...observed,author_ip:"江苏省"});
+  assert.equal(r.score,5);
+  assert.match(r.unknown,/IP/);
+  assert.equal(classify(detailed,{...observed,team_business_quote:"未见于原帖"}).score,4.5);
+});
+const riskEvidence = {
+  profile_checked:true,other_employer_posts:["甲","乙","甲"].map((employer,i)=>({
+    employer,title:employer+"公司产品招聘",url:"https://www.xiaohongshu.com/explore/"+String(i+9).padStart(24,"0")
+  })),
+  contact_checked:true,comments_checked:true,author_replies:[{id:"评论1",text:"私聊我"},{id:"评论2",text:"请私信"}],
+  roles:["产品实习","销售","设计","运营"],role_scope:"broad",role_quote:"各类岗位均有，要求不限"
+};
+const vague={...base,text:"招聘产品实习、销售、设计、运营，各类岗位均有，要求不限。每周到岗四天。"};
+test("三项风险可分别复核，合计 -6",()=>{
+  const r=classify(vague,riskEvidence);
+  assert.equal(r.score,-6);
+  assert.equal(r.status,"待核实");
+  assert.equal(r.scoreDetails.split("\n").length,3);
+});
+test("同帖、同一回复、同一家公司和缺失证据不会误扣分",()=>{
+  const e=riskEvidence;
+  assert.equal(classify(vague,{...e,other_employer_posts:[e.other_employer_posts[0],e.other_employer_posts[0]],author_replies:[e.author_replies[0],e.author_replies[0]]}).score,-2);
+  assert.equal(classify(vague,{...e,other_employer_posts:e.other_employer_posts.map(p=>({...p,employer:"甲"}))}).score,-4);
+  assert.equal(classify(vague,{...e,contact_checked:false}).score,-4);
+  assert.equal(classify(vague,{...e,role_scope:"neutral"}).score,-4);
+  assert.equal(classify({...vague,text:vague.text+"邮箱：jobs@qq.com"},e).score,-3);
+  const blank=classify(vague,{});
+  assert.equal(blank.score,0);
+  assert.match(blank.unknown,/主页/);
+});
 test("命令行导出与新增",async()=>{
   const root=await mkdtemp(join(tmpdir(),"xhs-test-"));
   const input=join(root,"notes.json");
   const n={...base,published_at:new Date(Date.now()-1000).toISOString()};
-  await writeFile(input,JSON.stringify([n,{...n,share_url:n.share_url+"?source=copy"}, {...n,title:"无关",share_url:"https://example.com"}]));
+  const strong={...detailed,evidence:observed,published_at:n.published_at,share_url:n.share_url.replace(/1$/,"2")};
+  const risk={...vague,evidence:riskEvidence,published_at:n.published_at,share_url:n.share_url.replace(/1$/,"3")};
+  await writeFile(input,JSON.stringify([n,{...n,share_url:n.share_url+"?source=copy"},strong,risk,{...n,title:"无关",share_url:"https://example.com"}]));
   const script=fileURLToPath(new URL("../scripts/find.mjs",import.meta.url));
   const args=[script,"--city","上海","--role","产品实习","--input",input,"--out",join(root,"results"),"--state",join(root,"seen"),"--new"];
   const run=()=>JSON.parse(execFileSync(process.execPath,args,{encoding:"utf8"}));
   const first=run();
-  assert.deepEqual([first.unique,first.invalid,first.exported],[1,1,1]);
-  assert.match(await readFile(join(first.directory,"岗位.csv"),"utf8"),/产品经理/);
+  assert.deepEqual([first.unique,first.invalid,first.exported,first.review],[3,1,2,1]);
+  const jobs=await readFile(join(first.directory,"岗位.csv"),"utf8");
+  assert.ok(jobs.includes(n.share_url) && jobs.indexOf(strong.share_url)<jobs.indexOf(n.share_url));
+  assert.ok(!jobs.includes(risk.share_url));
+  assert.match(jobs,/,5\.5,/);
+  assert.match(await readFile(join(first.directory,"筛选记录.csv"),"utf8"),/,-6,/);
   assert.equal(run().exported,0);
 });

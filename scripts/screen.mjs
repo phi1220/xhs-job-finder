@@ -1,3 +1,6 @@
+import { noteId, scoreNote } from "./score.mjs";
+export { noteId };
+
 const DAY = 86_400_000;
 const clean = value => String(value ?? "").normalize("NFKC").toLowerCase().replace(/\s+/g, "");
 const hiring = /招聘|急招|在招|招募|招人|招[\u4e00-\u9fffA-Za-z]{0,10}(实习生|工程师|设计师|运营|同学)|欢迎投递|简历投递|岗位职责|岗位要求|投递方式|组内直招/;
@@ -10,14 +13,6 @@ const denial = new RegExp("(?:不(?:会|用|需要)?|无(?:需)?|免(?:收)?|严
 const soft = /保offer|包offer|保录取|保入职|零门槛高薪|日赚千元|先垫付|先转账|加群领.{0,5}(?:资源|岗位)|扫码进群.{0,5}领|购买课程|名额费|内推群|保就业|付费咨询/i;
 const payToWork = /(?:买课|购课|报课|交钱|付钱|转账).{0,10}(?:才|安排|获得|保证|锁定|保留|拿到).{0,8}(?:面试|名额|入职|内推|岗位|offer)|(?:名额|内推码|上岗证)(?:费|售价|价格).{0,3}\d/i;
 const editorial = /面试复盘|面经分享|我的面经|实习避雷|招聘骗局曝光|求职避坑/;
-
-export function noteId(link) {
-  try {
-    const u = new URL(link);
-    if (u.protocol !== "https:" || !["www.xiaohongshu.com", "xiaohongshu.com"].includes(u.host) || u.username || u.password) return "";
-    return u.pathname.match(/^\/(?:explore|discovery\/item|search_result)\/([a-f\d]{24})\/?$/i)?.[1].toLowerCase() || "";
-  } catch { return ""; }
-}
 
 export function timeOf(value) {
   if (value == null) return NaN;
@@ -35,7 +30,8 @@ export function screen(note, city, role, now = Date.now(), days = 7) {
   const body = String(note.text || "");
   const full = (title + "\n" + body).normalize("NFKC");
   const fragments = full.split(/[。！？!\n；;]+/).map(x => x.trim()).filter(Boolean);
-  const result = (status, reason, quote = "") => ({status, reason, quote:quote.slice(0,240)});
+  const ranking = scoreNote(note);
+  const result = (status, reason, quote = "") => ({...ranking, status, reason, quote:quote.slice(0,240)});
   for (const line of fragments) {
     const affirmative = line.replace(denial, "");
     if (fees.test(affirmative) || payToWork.test(affirmative)) return result("排除", "涉及求职收费或垫资", line);
@@ -66,5 +62,6 @@ export function screen(note, city, role, now = Date.now(), days = 7) {
   if (!terms.every(s => contents.includes(clean(s)))) return result("待核实", "原文未确认目标岗位");
   const proof = fragments.find(x => hiring.test(x));
   if (!proof || !specifics.test(full)) return result("待核实", "缺少招聘意图或岗位细节", proof);
+  if (ranking.score < 0) return result("待核实", "招聘证据净分为负，需复核", proof);
   return result("候选", "原文含招聘意图及岗位细节", proof);
 }
